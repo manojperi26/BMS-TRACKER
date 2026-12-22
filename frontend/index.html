@@ -1,0 +1,533 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BookMyShow 24/7 Ticket Monitor</title>
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <!-- Auth Login Screen -->
+  <div id="login-view" class="auth-overlay hidden">
+    <div class="auth-card">
+      <div class="brand-row">
+        <div class="brand-mark">BMS</div>
+        <div>
+          <h1>BookMyShow Monitor</h1>
+          <p class="muted">24/7 Ticket &amp; Seat Availability Dashboard</p>
+        </div>
+      </div>
+      <form id="login-form" class="form-stack">
+        <div class="field">
+          <label for="login-username">Username</label>
+          <input id="login-username" type="text" autocomplete="username" value="admin" required />
+        </div>
+        <div class="field">
+          <label for="login-password">Password</label>
+          <input id="login-password" type="password" autocomplete="current-password" placeholder="Enter dashboard password" required />
+        </div>
+        <div id="login-error" class="alert-banner alert-error hidden"></div>
+        <button type="submit" class="btn btn-primary btn-block">Sign In</button>
+      </form>
+      <p class="hint-text">Protected by session authentication. Set <code>DASHBOARD_PASSWORD</code> in <code>.env</code>.</p>
+    </div>
+  </div>
+
+  <!-- Main App Shell -->
+  <div id="app-shell" class="app-shell hidden">
+    <aside class="sidebar">
+      <div class="sidebar-brand">
+        <div class="brand-mark">BMS</div>
+        <div>
+          <div class="brand-title">BMS Monitor</div>
+          <div class="brand-sub" id="sidebar-tz">Asia/Kolkata</div>
+        </div>
+      </div>
+
+      <nav class="nav-list">
+        <button class="nav-item active" data-tab="overview">Overview</button>
+        <button class="nav-item" data-tab="discovery">City Discovery</button>
+        <button class="nav-item" data-tab="watchlist">Watchlist</button>
+        <button class="nav-item" data-tab="notifications">Notifications</button>
+        <button class="nav-item" data-tab="settings">Settings</button>
+        <button class="nav-item" data-tab="logs">Logs</button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="scheduler-pill" id="scheduler-status">
+          <span class="dot"></span>
+          <span>Checking...</span>
+        </div>
+        <button id="logout-btn" class="btn btn-ghost btn-sm btn-block">Sign Out</button>
+      </div>
+    </aside>
+
+    <main class="main-content">
+      <header class="topbar">
+        <div>
+          <h2 id="page-title">Overview</h2>
+          <p class="muted" id="page-subtitle">Real-time monitoring status &amp; availability summary</p>
+        </div>
+        <div class="topbar-actions">
+          <button id="refresh-btn" class="btn btn-secondary btn-sm">Refresh</button>
+          <button id="new-watch-btn" class="btn btn-primary btn-sm">+ Add Watch</button>
+        </div>
+      </header>
+
+      <div id="toast-container" class="toast-container"></div>
+
+      <!-- OVERVIEW TAB -->
+      <section id="tab-overview" class="tab-panel active">
+        <div class="kpi-grid">
+          <div class="kpi-card">
+            <div class="kpi-label">Active Watches</div>
+            <div class="kpi-value" id="kpi-active">0</div>
+            <div class="kpi-meta" id="kpi-total-meta">0 total configured</div>
+          </div>
+          <div class="kpi-card kpi-green">
+            <div class="kpi-label">Available Screenings</div>
+            <div class="kpi-value" id="kpi-available">0</div>
+            <div class="kpi-meta">Listed &amp; open</div>
+          </div>
+          <div class="kpi-card kpi-cyan">
+            <div class="kpi-label">Seat Matches</div>
+            <div class="kpi-value" id="kpi-seats">0</div>
+            <div class="kpi-meta">Verified row/range matches</div>
+          </div>
+          <div class="kpi-card kpi-amber">
+            <div class="kpi-label">Sold-Out Screenings</div>
+            <div class="kpi-value" id="kpi-soldout">0</div>
+            <div class="kpi-meta">Watching for reopenings</div>
+          </div>
+          <div class="kpi-card kpi-red">
+            <div class="kpi-label">Failed Tasks</div>
+            <div class="kpi-value" id="kpi-errors">0</div>
+            <div class="kpi-meta">Needs review / WAF blocked</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Last Activity (IST)</div>
+            <div class="kpi-value kpi-value-sm" id="kpi-last-activity">Never</div>
+            <div class="kpi-meta" id="kpi-last-summary">No checks recorded yet</div>
+          </div>
+        </div>
+
+        <div class="grid-two">
+          <div class="card">
+            <div class="card-header">
+              <h3>Recent Watchlist</h3>
+              <button class="btn btn-link btn-sm" data-goto="watchlist">View all &rarr;</button>
+            </div>
+            <div id="overview-watches" class="table-wrap"></div>
+          </div>
+          <div class="card">
+            <div class="card-header">
+              <h3>Recent Alerts</h3>
+              <button class="btn btn-link btn-sm" data-goto="notifications">History &rarr;</button>
+            </div>
+            <div id="overview-alerts" class="list-stack"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- CITY DISCOVERY TAB -->
+      <section id="tab-discovery" class="tab-panel">
+        <div class="card" style="margin-bottom:16px;">
+          <div class="card-header">
+            <h3>1. City Selection &amp; Automatic Theatre Discovery</h3>
+            <span class="muted" id="disc-city-count"></span>
+          </div>
+          <div class="workflow-bar">
+            <span><strong>1. City</strong></span> &rarr;
+            <span><strong>2. Discover Theatres</strong></span> &rarr;
+            <span><strong>3. Select Theatres</strong></span> &rarr;
+            <span><strong>4. Movie &amp; Seats</strong></span> &rarr;
+            <span><strong>5. Start Monitoring</strong></span>
+          </div>
+          <div class="field-row three" style="margin-top:12px;">
+            <div class="field">
+              <label for="disc-city-search">Search City</label>
+              <input id="disc-city-search" type="text" placeholder="Type city or state (e.g. Hyderabad, Mumbai)" />
+            </div>
+            <div class="field">
+              <label for="disc-city-select">Select City</label>
+              <select id="disc-city-select"></select>
+            </div>
+            <div class="field" style="justify-content:flex-end;">
+              <label>&nbsp;</label>
+              <div class="btn-group">
+                <button type="button" id="disc-fetch-btn" class="btn btn-primary btn-sm">Discover Theatres</button>
+                <button type="button" id="disc-sim-btn" class="btn btn-secondary btn-sm hidden">Simulate (Test)</button>
+              </div>
+            </div>
+          </div>
+          <div id="disc-banner" class="alert-banner hidden" style="margin-top:12px;"></div>
+
+          <details class="optional-urls" style="margin-top:12px;">
+            <summary>Add a real BookMyShow theatre URL manually (if cloud IP is WAF-blocked)</summary>
+            <div class="field-row three" style="margin-top:10px;">
+              <div class="field">
+                <label for="manual-theatre-url">BookMyShow Theatre URL *</label>
+                <input id="manual-theatre-url" type="url" placeholder="https://in.bookmyshow.com/cinemas/hyderabad/aaa-cinemas/buytickets/AAAC" />
+              </div>
+              <div class="field">
+                <label for="manual-theatre-name">Theatre Name (optional)</label>
+                <input id="manual-theatre-name" type="text" placeholder="Auto-extracted from URL" />
+              </div>
+              <div class="field">
+                <label for="manual-theatre-loc">Area / Location (optional)</label>
+                <div class="input-with-btn">
+                  <input id="manual-theatre-loc" type="text" placeholder="e.g. Ameerpet" />
+                  <button type="button" id="manual-theatre-add-btn" class="btn btn-secondary btn-sm">Add</button>
+                </div>
+              </div>
+            </div>
+          </details>
+        </div>
+
+        <div class="grid-two" style="margin-bottom:16px;">
+          <div class="card">
+            <div class="card-header">
+              <h3>2. Discovered Theatres <span class="muted" id="disc-theatre-count">(0)</span></h3>
+              <div class="btn-group">
+                <button type="button" id="disc-select-all" class="btn btn-secondary btn-sm">Select All</button>
+                <button type="button" id="disc-deselect-all" class="btn btn-ghost btn-sm">Deselect All</button>
+              </div>
+            </div>
+            <div class="field" style="margin-bottom:10px;">
+              <input id="disc-theatre-filter" type="text" placeholder="Search/filter theatres by name, location, or venue code..." />
+            </div>
+            <div id="disc-selected-summary" class="hint-text" style="margin-bottom:8px;">0 theatre(s) selected</div>
+            <div id="disc-theatre-list" class="theatre-list"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-header"><h3>3. Movie &amp; Seat Preferences</h3></div>
+            <form id="campaign-form" class="form-stack">
+              <div class="field">
+                <label for="camp-movie-url">BookMyShow Movie URL (optional — auto-fills name)</label>
+                <input id="camp-movie-url" type="url" placeholder="https://in.bookmyshow.com/hyderabad/movies/avengers/ET00491771" />
+              </div>
+              <div class="field">
+                <label for="camp-movie-name">Movie Name *</label>
+                <input id="camp-movie-name" type="text" required placeholder="e.g. Avengers" />
+              </div>
+              <div class="field-row three">
+                <div class="field">
+                  <label for="camp-date">Date</label>
+                  <input id="camp-date" type="date" />
+                </div>
+                <div class="field">
+                  <label for="camp-screen">Screen Filter</label>
+                  <input id="camp-screen" type="text" placeholder="Any (or e.g. 7)" />
+                </div>
+                <div class="field">
+                  <label for="camp-showtime">Showtime (IST)</label>
+                  <input id="camp-showtime" type="text" placeholder="Any (or 07:30 PM)" />
+                </div>
+              </div>
+              <div class="field-row four">
+                <div class="field">
+                  <label for="camp-row">Row(s)</label>
+                  <input id="camp-row" type="text" placeholder="K or K,L" />
+                </div>
+                <div class="field">
+                  <label for="camp-range-start">Seat Start</label>
+                  <input id="camp-range-start" type="number" min="1" max="200" placeholder="10" />
+                </div>
+                <div class="field">
+                  <label for="camp-range-end">Seat End</label>
+                  <input id="camp-range-end" type="number" min="1" max="200" placeholder="25" />
+                </div>
+                <div class="field">
+                  <label for="camp-min-consec">Min Adj.</label>
+                  <input id="camp-min-consec" type="number" min="1" max="20" value="2" />
+                </div>
+              </div>
+              <div class="field">
+                <label for="camp-interval">Check Interval per Theatre (seconds)</label>
+                <input id="camp-interval" type="number" min="30" max="3600" value="120" />
+              </div>
+              <label class="checkbox-row">
+                <input id="camp-auto-add" type="checkbox" checked />
+                <span>Automatically enroll newly discovered theatres in future checks</span>
+              </label>
+              <div id="campaign-form-error" class="alert-banner alert-error hidden"></div>
+              <button type="submit" class="btn btn-primary btn-block">Start City-Wide Monitoring</button>
+            </form>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h3>Active City-Wide Campaigns</h3>
+            <span class="muted" id="campaigns-count">0 campaigns</span>
+          </div>
+          <div id="campaigns-list" class="list-stack"></div>
+        </div>
+      </section>
+
+      <!-- WATCHLIST TAB -->
+      <section id="tab-watchlist" class="tab-panel">
+        <div class="card">
+          <div class="card-header">
+            <h3>Monitored Watches</h3>
+            <span class="muted" id="watchlist-count">0 watches</span>
+          </div>
+          <div id="watchlist-table" class="table-wrap"></div>
+        </div>
+      </section>
+
+      <!-- NOTIFICATIONS TAB -->
+      <section id="tab-notifications" class="tab-panel">
+        <div class="card">
+          <div class="card-header">
+            <h3>Notification History (Deduplicated)</h3>
+            <div class="btn-group">
+              <button class="btn btn-secondary btn-sm" id="quick-test-ntfy">Test ntfy</button>
+              <button class="btn btn-secondary btn-sm" id="quick-test-email">Test Email</button>
+            </div>
+          </div>
+          <div id="notifications-table" class="table-wrap"></div>
+        </div>
+      </section>
+
+      <!-- SETTINGS TAB -->
+      <section id="tab-settings" class="tab-panel">
+        <form id="settings-form" class="settings-grid">
+          <div class="card">
+            <div class="card-header"><h3>Monitoring Defaults</h3></div>
+            <div class="form-stack">
+              <div class="field">
+                <label for="set-interval">Default Interval (seconds)</label>
+                <input id="set-interval" type="number" min="30" max="3600" />
+              </div>
+              <div class="field">
+                <label for="set-timezone">Timezone</label>
+                <input id="set-timezone" type="text" placeholder="Asia/Kolkata" />
+              </div>
+              <div class="field">
+                <label for="set-fetch-mode">Fetch Mode</label>
+                <select id="set-fetch-mode">
+                  <option value="auto">Auto (HTTPX + Playwright fallback)</option>
+                  <option value="httpx">HTTPX only (lightweight)</option>
+                  <option value="playwright">Playwright Chromium (JS rendered)</option>
+                </select>
+              </div>
+              <p class="hint-text">Respectful minimum interval is 30s. If Cloudflare blocks access, the monitor reports ERROR instead of false availability.</p>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <h3>ntfy Android Push</h3>
+              <button type="button" id="test-ntfy-btn" class="btn btn-secondary btn-sm">Send Test ntfy</button>
+            </div>
+            <div class="form-stack">
+              <label class="checkbox-row">
+                <input id="set-ntfy-enabled" type="checkbox" />
+                <span>Enable ntfy push notifications</span>
+              </label>
+              <div class="field">
+                <label for="set-ntfy-server">ntfy Server URL</label>
+                <input id="set-ntfy-server" type="url" placeholder="https://ntfy.sh" />
+              </div>
+              <div class="field">
+                <label for="set-ntfy-topic">Private Topic Name</label>
+                <input id="set-ntfy-topic" type="text" placeholder="your-unguessable-topic-name" />
+              </div>
+              <div class="field-row">
+                <div class="field">
+                  <label for="set-ntfy-priority">Priority (1-5)</label>
+                  <input id="set-ntfy-priority" type="number" min="1" max="5" />
+                </div>
+                <div class="field">
+                  <label for="set-ntfy-token">Access Token (optional)</label>
+                  <input id="set-ntfy-token" type="password" placeholder="Leave blank if public topic" />
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="card card-span-2">
+            <div class="card-header">
+              <h3>SMTP Email Alerts</h3>
+              <button type="button" id="test-email-btn" class="btn btn-secondary btn-sm">Send Test Email</button>
+            </div>
+            <div class="form-stack">
+              <label class="checkbox-row">
+                <input id="set-email-enabled" type="checkbox" />
+                <span>Enable SMTP email notifications</span>
+              </label>
+              <div class="field-row three">
+                <div class="field">
+                  <label for="set-smtp-host">SMTP Host</label>
+                  <input id="set-smtp-host" type="text" placeholder="smtp.gmail.com" />
+                </div>
+                <div class="field">
+                  <label for="set-smtp-port">SMTP Port</label>
+                  <input id="set-smtp-port" type="number" min="1" max="65535" />
+                </div>
+                <div class="field">
+                  <label for="set-email-to">Recipient Email</label>
+                  <input id="set-email-to" type="email" placeholder="you@example.com" />
+                </div>
+              </div>
+              <div class="field-row three">
+                <div class="field">
+                  <label for="set-smtp-user">SMTP Username</label>
+                  <input id="set-smtp-user" type="text" autocomplete="off" />
+                </div>
+                <div class="field">
+                  <label for="set-smtp-pass">SMTP Password / App Password</label>
+                  <input id="set-smtp-pass" type="password" autocomplete="new-password" placeholder="Stored encrypted in env / masked" />
+                </div>
+                <div class="field">
+                  <label for="set-smtp-from">From Email</label>
+                  <input id="set-smtp-from" type="email" placeholder="alerts@example.com" />
+                </div>
+              </div>
+              <div class="checkbox-inline">
+                <label class="checkbox-row"><input id="set-smtp-tls" type="checkbox" /><span>Use STARTTLS (port 587)</span></label>
+                <label class="checkbox-row"><input id="set-smtp-ssl" type="checkbox" /><span>Use SSL (port 465)</span></label>
+              </div>
+              <div class="form-actions">
+                <button type="submit" class="btn btn-primary">Save Settings</button>
+              </div>
+            </div>
+          </div>
+        </form>
+      </section>
+
+      <!-- LOGS TAB -->
+      <section id="tab-logs" class="tab-panel">
+        <div class="card">
+          <div class="card-header">
+            <h3>Application &amp; Monitoring Logs</h3>
+            <div class="btn-group">
+              <select id="log-level-filter" class="select-sm">
+                <option value="">All Levels</option>
+                <option value="INFO">INFO</option>
+                <option value="WARNING">WARNING</option>
+                <option value="ERROR">ERROR</option>
+              </select>
+              <button id="refresh-logs-btn" class="btn btn-secondary btn-sm">Refresh</button>
+            </div>
+          </div>
+          <div id="logs-viewer" class="logs-box"></div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Add / Edit Watch Modal -->
+  <div id="watch-modal" class="modal hidden">
+    <div class="modal-backdrop" data-close="watch-modal"></div>
+    <div class="modal-card modal-lg">
+      <div class="modal-header">
+        <h3 id="watch-modal-title">Add BookMyShow Watch</h3>
+        <button class="icon-btn" data-close="watch-modal">&times;</button>
+      </div>
+      <form id="watch-form" class="form-stack">
+        <input type="hidden" id="w-id" />
+        <div class="field">
+          <label for="w-primary-url">Primary BookMyShow URL (Movie / Theatre / Showtime / Seat-Layout) *</label>
+          <div class="input-with-btn">
+            <input id="w-primary-url" type="url" required placeholder="https://in.bookmyshow.com/movies/HYD/seat-layout/ET00491771/PRHN/259279/20261225" />
+            <button type="button" id="inspect-url-btn" class="btn btn-secondary btn-sm">Inspect URL</button>
+          </div>
+          <div id="inspect-feedback" class="hint-text"></div>
+        </div>
+
+        <div class="field-row">
+          <div class="field">
+            <label for="w-movie">Movie Name</label>
+            <input id="w-movie" type="text" placeholder="e.g. Avengers" />
+          </div>
+          <div class="field">
+            <label for="w-theatre">Theatre Name</label>
+            <input id="w-theatre" type="text" placeholder="e.g. AAA Cinemas" />
+          </div>
+        </div>
+
+        <div class="field-row three">
+          <div class="field">
+            <label for="w-screen">Screen Number</label>
+            <input id="w-screen" type="text" placeholder="e.g. 7" />
+          </div>
+          <div class="field">
+            <label for="w-date">Selected Date</label>
+            <input id="w-date" type="date" />
+          </div>
+          <div class="field">
+            <label for="w-showtime">Showtime (IST)</label>
+            <input id="w-showtime" type="text" placeholder="e.g. 07:30 PM" />
+          </div>
+        </div>
+
+        <div class="field-row four">
+          <div class="field">
+            <label for="w-row">Preferred Row(s)</label>
+            <input id="w-row" type="text" placeholder="K or K,L" />
+          </div>
+          <div class="field">
+            <label for="w-range-start">Seat Start</label>
+            <input id="w-range-start" type="number" min="1" max="200" placeholder="10" />
+          </div>
+          <div class="field">
+            <label for="w-range-end">Seat End</label>
+            <input id="w-range-end" type="number" min="1" max="200" placeholder="25" />
+          </div>
+          <div class="field">
+            <label for="w-min-consec">Min Consecutive</label>
+            <input id="w-min-consec" type="number" min="1" max="20" value="2" />
+          </div>
+        </div>
+
+        <div class="field-row">
+          <div class="field">
+            <label for="w-interval">Monitoring Interval (seconds)</label>
+            <input id="w-interval" type="number" min="30" max="3600" value="120" />
+          </div>
+          <div class="field">
+            <label for="w-city">City</label>
+            <input id="w-city" type="text" placeholder="e.g. HYD" />
+          </div>
+        </div>
+
+        <details class="optional-urls">
+          <summary>Optional additional BookMyShow URLs</summary>
+          <div class="form-stack" style="margin-top:10px;">
+            <div class="field"><label for="w-movie-url">Movie URL</label><input id="w-movie-url" type="url" /></div>
+            <div class="field"><label for="w-theatre-url">Theatre URL</label><input id="w-theatre-url" type="url" /></div>
+            <div class="field"><label for="w-showtime-url">Showtime URL</label><input id="w-showtime-url" type="url" /></div>
+            <div class="field"><label for="w-seat-url">Seat-Layout URL</label><input id="w-seat-url" type="url" /></div>
+          </div>
+        </details>
+
+        <div id="watch-form-error" class="alert-banner alert-error hidden"></div>
+        <div class="form-actions">
+          <button type="button" class="btn btn-ghost" data-close="watch-modal">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save Watch</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Watch Details Modal -->
+  <div id="detail-modal" class="modal hidden">
+    <div class="modal-backdrop" data-close="detail-modal"></div>
+    <div class="modal-card modal-xl">
+      <div class="modal-header">
+        <div>
+          <h3 id="detail-title">Watch Details</h3>
+          <p class="muted" id="detail-subtitle"></p>
+        </div>
+        <button class="icon-btn" data-close="detail-modal">&times;</button>
+      </div>
+      <div id="detail-body" class="detail-body"></div>
+    </div>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>

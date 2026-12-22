@@ -1,0 +1,35 @@
+services:
+  bms-monitor:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        INSTALL_PLAYWRIGHT: "true"
+    container_name: bms-monitor
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      - DATABASE_URL=sqlite:////app/data/bms_monitor.db
+      - LOG_FILE=/app/data/monitor.log
+      - TIMEZONE=Asia/Kolkata
+    ports:
+      # Bind to localhost when placing behind Nginx/Caddy HTTPS reverse proxy.
+      # Change to "8000:8000" only if accessing over a private VPN/SSH tunnel.
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - ./data:/app/data
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8000/api/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 25s
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+    # Helps prevent Chromium shared-memory crashes inside Docker
+    shm_size: "512m"
+    stop_grace_period: 15s
